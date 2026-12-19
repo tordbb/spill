@@ -22,6 +22,12 @@ if mode == 'home':
         cake_target.mkdir(parents=True, exist_ok=True)
         shutil.copy2(cake_source / 'index.html', cake_target / 'index.html')
         shutil.copy2(cake_source / 'game.js', cake_target / 'game.js')
+    # The stable home and its v2 mirror share the standalone games.
+    tower_source = source_root / 'tower-defense'
+    for tower_target in (publish_root / 'tower-defense', publish_root / 'v2' / 'tower-defense'):
+        tower_target.mkdir(parents=True, exist_ok=True)
+        for filename in ('index.html', 'style.css', 'engine.mjs', 'game.mjs'):
+            shutil.copy2(tower_source / filename, tower_target / filename)
 
     css = r'''
 #card-cave {
@@ -63,6 +69,13 @@ if mode == 'home':
 }
 #card-cake .cake-icon { position:relative; z-index:1; filter:drop-shadow(0 3px 2px #0005); }
 #card-cake .mini { position:relative; z-index:1; }
+#card-tower-defense {
+  background:linear-gradient(145deg,#3d6754,#132e2b);
+  color:#fff;
+  overflow:hidden;
+}
+#card-tower-defense .mini { color:#e8f8e6; }
+
 '''
     js = r'''
 (() => {
@@ -94,6 +107,19 @@ if mode == 'home':
       window.location.href = new URL('cake/', window.location.href).href;
     });
     grid.appendChild(cake);
+  }
+
+  if (!document.getElementById('card-tower-defense')) {
+    const tower = document.createElement('button');
+    tower.type = 'button';
+    tower.className = 'menu-card';
+    tower.id = 'card-tower-defense';
+    tower.setAttribute('aria-label', 'Tower Defense — Ten Lives');
+    tower.innerHTML = '<span>🏰</span><span class="mini">⚡ ❄️ 💣</span>';
+    tower.addEventListener('click', () => {
+      window.location.href = new URL('tower-defense/', window.location.href).href;
+    });
+    grid.appendChild(tower);
   }
 })();
 '''
