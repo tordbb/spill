@@ -22,6 +22,7 @@ if mode == 'home':
         cake_target.mkdir(parents=True, exist_ok=True)
         shutil.copy2(cake_source / 'index.html', cake_target / 'index.html')
         shutil.copy2(cake_source / 'game.js', cake_target / 'game.js')
+        shutil.copy2(cake_source / 'engine.mjs', cake_target / 'engine.mjs')
     # The stable home and its v2 mirror share the standalone games.
     tower_source = source_root / 'tower-defense'
     for tower_target in (publish_root / 'tower-defense', publish_root / 'v2' / 'tower-defense'):
