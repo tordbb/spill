@@ -21,3 +21,11 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #52636c;border
 
 .map-list{display:grid;gap:8px}.map-choice{width:100%;display:grid;grid-template-columns:64px 1fr auto;align-items:center;text-align:left;white-space:normal;gap:12px;padding:8px 10px}.map-choice.is-current{border-color:var(--green);background:#33503b}.map-choice:disabled{opacity:.5}.map-mini{display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(12,1fr);aspect-ratio:3/4;gap:1px;background:#15231f;border-radius:4px;overflow:hidden}.map-mini i{background:#355444}.map-mini i.path{background:#afbdaf}.map-mini i.hole{background:#132c42}.map-choice small{display:block;color:var(--muted);font-size:12px;font-weight:500;margin-top:2px}.map-choice .state{font-size:18px}.end-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.end-actions .primary{height:auto;min-height:40px}
 @media (max-width:365px){.hud-icon{min-width:22px;padding:1px 3px}.home-link{min-width:25px}.metric{font-size:13px}.metric>span{font-size:12px}}
+/* Keep HUD content inside its own cell even on short landscape screens. */
+.hud .metric{flex:1 0 auto;min-width:max-content;gap:3px;font-size:15px}
+.hud .hud-icon{min-width:26px;padding-inline:3px}
+@media(max-width:365px),(max-height:480px) and (orientation:landscape){
+ .hud .metric{font-size:13px;gap:2px;padding-inline:2px}
+ .hud .hud-icon{min-width:23px;font-size:15px;padding-inline:2px}
+ .hud .home-link{min-width:26px}
+}
