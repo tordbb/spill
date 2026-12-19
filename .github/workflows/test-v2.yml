@@ -17,6 +17,8 @@ jobs:
       - name: Check v2 overlay sources
         run: |
           set -euxo pipefail
+          node --check tower-defense/game.mjs
+          node tower-defense/test.mjs
           node --check site-overlays/city-v2-responsive.js
           node --check site-overlays/city-v2-portrait-upright.js
           node --check site-overlays/city-v2-polish.js
@@ -69,6 +71,10 @@ jobs:
           test -s dist/index.html
           test -s dist/v2/index.html
           test -s dist/v2/cave/index.html
+          test -s dist/tower-defense/index.html
+          test -s dist/v2/tower-defense/index.html
+          grep -q card-tower-defense dist/index.html
+          grep -q card-tower-defense dist/v2/index.html
           grep -q 'city-v2-responsive-script' dist/v2/index.html
           grep -q 'city-interior-v33-script' dist/v2/index.html
           grep -q 'cave-launcher-card' dist/v2/index.html
@@ -90,7 +96,16 @@ jobs:
           npm install --no-save @playwright/test@1.55.0
           npx playwright install chromium
           python3 -m http.server 4173 --directory dist >/tmp/spill-v2-http.log 2>&1 &
-          npx playwright test site-overlays/v2-responsive-regression.spec.js site-overlays/v2-polish-regression.spec.js --reporter=line
+          npx playwright test site-overlays/v2-responsive-regression.spec.js site-overlays/v2-polish-regression.spec.js site-overlays/tower-defense-regression.spec.js --reporter=line
+
+      - name: Upload Tower Defense visual verification
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tower-defense-visual-captures
+          path: tower-defense-captures
+          if-no-files-found: warn
+          retention-days: 2
 
       - name: Capture v2 visual verification
         run: |
