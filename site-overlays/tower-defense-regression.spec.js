@@ -13,6 +13,17 @@ async function assertFits(page,viewport){
   expect(canvas.x+canvas.width).toBeLessThanOrEqual(viewport.width+1);
   expect(canvas.y+canvas.height).toBeLessThanOrEqual(viewport.height+1);
   expect(toolbar.y+toolbar.height).toBeLessThanOrEqual(viewport.height+1);
+  const hudFits=await page.locator('.hud').evaluate(hud=>{
+    const bounds=hud.getBoundingClientRect();
+    const items=[...hud.children];
+    return items.every((item,i)=>{
+      const rect=item.getBoundingClientRect();
+      return rect.left>=bounds.left && rect.right<=bounds.right &&
+        item.scrollWidth<=item.clientWidth+1 &&
+        (!i || items[i-1].getBoundingClientRect().right<=rect.left+1);
+    });
+  });
+  expect(hudFits).toBe(true);
 }
 for (const mode of [
   {name:'portrait',viewport:{width:393,height:740},root:'/'},
