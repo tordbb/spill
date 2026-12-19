@@ -22,6 +22,7 @@ async function assertFits(page,viewport){
     expect(b.y+b.height).toBeLessThanOrEqual(viewport.height+1);
     if(selector==='#board')expect(b.width/b.height).toBeCloseTo(.5,1);
   }
+  expect(await page.locator(".stats .label").evaluateAll(labels=>labels.every(l=>l.scrollWidth<=l.clientWidth+1))).toBe(true);
 }
 for(const mode of [
   {name:'portrait',viewport:{width:393,height:740},root:'/'},
