@@ -91,3 +91,48 @@ test('Unlocked maps render different routes and reject missing tiles',async({bro
   await page.locator('#homeLink').tap();await expect(page).toHaveURL(BASE+'/');
   await context.close();
 });
+
+for(const mode of [
+  {name:'portrait',viewport:{width:393,height:740},root:'/'},
+  {name:'landscape',viewport:{width:740,height:393},root:'/v2/'}
+]){
+  test('Tower Defense '+mode.name+' — selected cannon shows actual last-wave performance',async({browser})=>{
+    const context=await browser.newContext({viewport:mode.viewport,isMobile:true,hasTouch:true,deviceScaleFactor:1});
+    const page=await context.newPage(),errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(BASE+mode.root+'tower-defense/');
+    await page.locator('[data-type="frost"]').tap();await tapTile(page,2,0);
+    await page.locator('[data-type="cannon"]').tap();await tapTile(page,3,0);await tapTile(page,4,0);
+    await tapTile(page,2,0);
+    await expect(page.locator('#towerActions')).toBeVisible();
+    await expect(page.locator('#towerPerformance')).toBeHidden();
+    await page.locator('[data-speed="3"]').tap();
+    await page.locator('#start').tap();
+    await expect(page.locator('#start')).toHaveAttribute('aria-label','Start wave 2',{timeout:20000});
+    // Fixed-step simulation: 440 health removed, with actual movement reduction attributed to frost.
+    await expect(page.locator('#performanceWave')).toHaveText('🌊 1');
+    await expect(page.locator('#towerPerformance')).toHaveAttribute('aria-label',/Wave 1: 33\.3% of all unrestricted enemy movement prevented/);
+    await expect(page.locator('#performanceValue')).toHaveText('❄️ −33.3%');
+    const popup=await page.locator('#towerActions').boundingBox(),map=await page.locator('#board').boundingBox();
+    const perf=await page.locator('#towerPerformance').boundingBox(),upgrade=await page.locator('#upgradeAction').boundingBox();
+    expect(perf.y+perf.height).toBeLessThanOrEqual(upgrade.y);
+    expect(popup.x).toBeGreaterThanOrEqual(map.x);expect(popup.y).toBeGreaterThanOrEqual(map.y);
+    expect(popup.x+popup.width).toBeLessThanOrEqual(map.x+map.width);
+    expect(popup.y+popup.height).toBeLessThanOrEqual(map.y+map.height);
+    fs.mkdirSync(captures,{recursive:true});await page.screenshot({path:captures+'/'+mode.name+'-frost-performance.png'});
+    await tapTile(page,3,0);await expect(page.locator('#performanceValue')).toHaveText('💥 341');
+    await tapTile(page,4,0);await expect(page.locator('#performanceValue')).toHaveText('💥 99');
+    await page.screenshot({path:captures+'/'+mode.name+'-damage-performance.png'});
+    // New towers do not inherit a previous wave's stats.
+    await page.locator('[data-type="cannon"]').tap();await tapTile(page,5,0);await tapTile(page,5,0);
+    await expect(page.locator('#towerPerformance')).toBeHidden();
+    await tapTile(page,2,0);await expect(page.locator('#performanceValue')).toHaveText('❄️ −33.3%');
+    await page.locator('#start').tap();
+    await expect(page.locator('#start')).toHaveAttribute('aria-label','Wave 2 running');
+    await expect(page.locator('#performanceWave')).toHaveText('🌊 1');
+    await expect(page.locator('#performanceValue')).toHaveText('❄️ −33.3%');
+    await page.locator('#pause').tap();
+    await page.locator('#homeLink').tap();await expect(page).toHaveURL(BASE+mode.root);
+    expect(errors).toEqual([]);await context.close();
+  });
+}

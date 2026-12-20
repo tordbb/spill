@@ -7,6 +7,61 @@ t2=build(g,'cannon',5,0);assert(undoableTower(g));assert(upgrade(g,t2));assert.e
 g=newGame();const fast=build(g,'rapid',1,0);const normal=()=>({id:g.nextId++,type:'normal',hp:10000,maxHp:10000,progress:2,x:1.5,y:1.5,slow:0,slowTime:0,armor:0,speed:0,reward:7,radius:.32});g.enemies=[normal()];g.phase='running';g.queue=[{type:'normal',gap:99}];g.spawnClock=99;tick(g,1/60);assert.equal(undoPlacement(g),null);assert.equal(g.effects.length,1);assert(g.effects[0].ttl>.25);const shot=g.effects[0];for(let i=0;i<16;i++)tick(g,1/60);assert.equal(g.effects.filter(e=>e.towerId===fast.id).length,1);assert.notEqual(g.effects[0],shot);
 g=newGame();const frost=build(g,'frost',1,0);g.enemies=[normal()];g.phase='running';g.queue=[{type:'normal',gap:99}];g.spawnClock=99;tick(g,1/60);assert(g.enemies[0].slow>0);assert.equal(g.effects.length,0);
 g=newGame();const mortar=build(g,'mortar',1,0);g.enemies=[normal()];g.phase='running';g.queue=[{type:'normal',gap:99}];g.spawnClock=99;tick(g,1/60);assert(g.effects.some(e=>e.kind==='blast'&&e.ttl>2));const firstEffects=[...g.effects];mortar.cooldown=0;tick(g,1/60);assert.equal(g.effects.length,2);assert(g.effects.every(e=>!firstEffects.includes(e)));
+// Static zone: the exact crossing time, not the shot clock, determines movement.
+const near=(a,b)=>assert(Math.abs(a-b)<1e-7,`${a} != ${b}`);
+function enemyAt(g,progress,speed=1,hp=100,armor=0){
+ return {id:g.nextId++,type:'normal',hp,maxHp:hp,progress,...pointAt(progress,g.map),slow:0,armor,speed,reward:7,radius:.32};
+}
+function setWave(g){assert(startWave(g));g.queue=[];g.spawnClock=99}
+{
+ const g=newGame(),f=build(g,'frost',2,0),slow=stats('frost').slow;
+ assert.equal(stats('frost').damage,0);
+ setWave(g);
+ // For y=1.5, the circle at (2.5,.5) crosses the route at x=2.5±sqrt(3).
+ const entry=3.1-Math.sqrt(3),exit=3.1+Math.sqrt(3);
+ const e=enemyAt(g,entry-.1);g.enemies=[e];tick(g,.2);
+ near(e.progress,entry+.1*(1-slow));near(e.slow,slow);assert.equal(e.hp,100);
+ near(f.waveSlowDistance,.1*slow);assert.equal(g.effects.length,0);assert.equal(undoableTower(g),null);
+ e.progress=exit-.1*(1-slow);Object.assign(e,pointAt(e.progress,g.map));tick(g,.2);
+ near(e.progress,exit+.1);assert.equal(e.slow,0);near(f.waveSlowDistance,.2*slow);
+ assert.equal(f.lastWave,null);
+}
+{
+ const g=newGame();g.money=1000;
+ const f=build(g,'frost',2,0),f2=build(g,'frost',3,0);setWave(g);
+ const e=enemyAt(g,3.1);g.enemies=[e];tick(g,.1);
+ near(e.slow,stats('frost').slow);near(f.waveSlowDistance,f2.waveSlowDistance);
+ const before=f.waveSlowDistance,other=f2.waveSlowDistance;
+ assert(upgrade(g,f2));tick(g,.1);
+ near(e.slow,stats('frost',2).slow);near(f.waveSlowDistance,before);
+ near(f2.waveSlowDistance-other,.1*stats('frost',2).slow);
+ assert(sell(g,f2));tick(g,.1);near(e.slow,stats('frost').slow);
+ assert(sell(g,f));tick(g,.1);assert.equal(e.slow,0);
+}
+{
+ const g=newGame(),f=build(g,'frost',2,0);setWave(g);
+ g.enemies=[enemyAt(g,0)];while(g.phase==='running')tick(g,.2);
+ const slow=stats('frost').slow,prevented=2*Math.sqrt(3)*slow/(1-slow);
+ near(f.lastWave.slowPercent,100*prevented/(g.map.length+prevented));
+ assert.equal(f.lastWave.wave,1);assert.equal(f.lastWave.damage,0);
+ const last=f.lastWave;assert(startWave(g));assert.equal(f.lastWave,last);
+ assert.equal(f.waveSlowDistance,0);assert.equal(g.wavePotentialDistance,0);
+ assert(upgrade(g,f));assert.equal(f.lastWave,last);
+}
+{
+ const g=newGame();g.money=1000;
+ const a=build(g,'cannon',2,0),b=build(g,'cannon',3,0),idle=build(g,'cannon',8,11);
+ setWave(g);const e=enemyAt(g,3.1,0,20,.48);g.enemies=[e];tick(g,1/60);
+ // 33 damage after 48% armor rounds to 17, then the second shot only removes 3 remaining HP.
+ assert.equal(g.phase,'ready');assert.equal(a.lastWave.damage,17);assert.equal(b.lastWave.damage,3);
+ assert.equal(idle.lastWave.damage,0);assert.equal(a.lastWave.wave,1);
+ const snapshot=a.lastWave;
+ const fresh=build(g,'cannon',5,0);assert.equal(fresh.lastWave,null);
+ assert(upgrade(g,a));assert.equal(a.lastWave,snapshot);
+ setWave(g);g.enemies=[enemyAt(g,3.1,0,5)];a.cooldown=0;tick(g,1/60);
+ assert.equal(a.lastWave.wave,2);assert.equal(a.lastWave.damage,5);
+ assert.equal(fresh.lastWave.wave,2);
+}
 assert.equal(enemyHealth('normal',5),223);assert(enemyHealth('armor',5)>500);assert(enemyHealth('normal',15)>enemyHealth('normal',5));
 g=newGame();startWave(g);for(let i=0; i<6000&&g.phase==='running';i++)tick(g,1/60);assert.equal(g.phase,'lost');assert.equal(g.lives,0);assert.equal(g.leaks,10);
 // Prove that every distinct route (including maps with missing tiles) is winnable.
@@ -31,4 +86,4 @@ function simulate(level,onlyCannons=false){
 }
 for(let level=1;level<=MAPS.length;level++){const g=simulate(level);console.log('Map',level,g.map.name,g.phase,'wave',g.wave,'lives',g.lives);assert.equal(g.phase,'won');assert.equal(g.wave,10);assert.equal(startWave(g),false)}
 assert(simulate(1,true).lives<=7,'Wave five should punish one-dimensional spending');
-console.log('PASS: placement, undo, shot replacement, frost, all five maps and ten-wave victory.');
+console.log('PASS: placement, undo, shot replacement, exact frost boundaries, non-stacking, last-wave damage/slowdown, all five maps and ten-wave victory.');

@@ -18,7 +18,7 @@ export const MAPS=[
 export const TYPES={
  volley:{name:'Volley',symbol:'⚡',color:'#f4c95d',cost:75,range:2.35,damage:9,interval:1,target:'All',desc:'Weak shot at every enemy in range, once per second.'},
  cannon:{name:'Cannon',symbol:'🪨',color:'#78b7ff',cost:70,range:2.65,damage:33,interval:1,target:'First',desc:'Medium shot at the enemy closest to the goal, once per second.'},
- frost:{name:'Frost',symbol:'❄️',color:'#66e2e0',cost:85,range:2.0,damage:3,interval:1,slow:.40,target:'All',desc:'Slows all enemies in range. Slow effects do not stack.'},
+ frost:{name:'Frost',symbol:'❄️',color:'#66e2e0',cost:85,range:2.0,damage:0,interval:0,slow:.47,target:'Zone',desc:'Continuously slows enemies inside its cyan zone by 47% at level 1. No damage; only the strongest frost applies.'},
  mortar:{name:'Mortar',symbol:'💣',color:'#fa9064',cost:130,range:4.6,damage:85,interval:3.5,blast:.95,target:'Cluster',desc:'Long-range heavy shell strikes a small area near a group of enemies.'},
  rapid:{name:'Rapid',symbol:'🔥',color:'#a6db81',cost:100,range:1.9,damage:14,interval:.25,target:'Closest',desc:'Four shots per second at the nearest enemy. Strong against fast units.'},
  piercer:{name:'Piercer',symbol:'☄️',color:'#c6a0fc',cost:115,range:3.4,damage:63,interval:1.65,target:'Strongest',desc:'High-powered shot at the strongest enemy. Ignores armor.'}
@@ -38,37 +38,88 @@ const wavePlan=[
 ];
 export function waveInfo(w,level=1){const plan=wavePlan[w-1]||[];return plan.map(([type,count,gap])=>({type,count,gap}))}
 export function pointAt(p,map=MAPS[0]){const {segments,entry}=map;if(p<=0)return{x:entry[0],y:entry[1]};const seg=segments.find(s=>p<=s.start+s.len)||segments.at(-1),t=Math.min(1,(p-seg.start)/seg.len);return{x:seg.a[0]+(seg.b[0]-seg.a[0])*t,y:seg.a[1]+(seg.b[1]-seg.a[1])*t}}
-export function stats(type,level=1){const b=TYPES[type],l=level-1;return{...b, range:b.range+l*.17,damage:Math.round(b.damage*Math.pow(1.45,l)),interval:b.interval*Math.pow(.94,l),slow:b.slow?Math.min(.72,b.slow+l*.075):0,blast:b.blast?b.blast+l*.12:0}}
+export function stats(type,level=1){const b=TYPES[type],l=level-1;return{...b, range:b.range+l*.17,damage:Math.round(b.damage*Math.pow(1.45,l)),interval:b.interval*Math.pow(.94,l),slow:b.slow?Math.min(.77,b.slow+l*.075):0,blast:b.blast?b.blast+l*.12:0}}
 export function upgradeCost(t){return Math.round(TYPES[t.type].cost*(.8+.48*t.level)/5)*5}
 export function sellValue(t){return Math.floor(t.spent*.7)}
-export function newGame(level=1){const map=MAPS[level-1];if(!map)throw new RangeError("Unknown map");return{level,map,money:map.startMoney,lives:10,wave:0,phase:'ready',towers:[],enemies:[],effects:[],queue:[],spawnClock:0,kills:0,leaks:0,time:0,nextId:1,lastBonus:0,undoPlacementId:null}}
+export function newGame(level=1){const map=MAPS[level-1];if(!map)throw new RangeError("Unknown map");return{level,map,money:map.startMoney,lives:10,wave:0,phase:'ready',towers:[],enemies:[],effects:[],queue:[],spawnClock:0,kills:0,leaks:0,time:0,nextId:1,lastBonus:0,undoPlacementId:null,wavePotentialDistance:0,frostBands:null}}
 export function canBuild(g,type,x,y){return !!TYPES[type]&&['ready','running'].includes(g.phase)&&Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<COLS&&y>=0&&y<ROWS&&!g.map.cells.has(key(x,y))&&!g.map.blocked.has(key(x,y))&&!g.towers.some(t=>t.x===x&&t.y===y)&&g.money>=TYPES[type].cost}
-export function build(g,type,x,y){if(!canBuild(g,type,x,y))return null;const cost=TYPES[type].cost,t={id:g.nextId++,type,x,y,level:1,spent:cost,cooldown:0,kills:0,damageDone:0};g.money-=cost;g.towers.push(t);g.undoPlacementId=t.id;return t}
+export function build(g,type,x,y){if(!canBuild(g,type,x,y))return null;const cost=TYPES[type].cost,t={id:g.nextId++,type,x,y,level:1,spent:cost,cooldown:0,kills:0,damageDone:0,waveDamage:0,waveSlowDistance:0,lastWave:null};g.money-=cost;g.towers.push(t);if(type==='frost')g.frostBands=null;g.undoPlacementId=t.id;return t}
 export function undoableTower(g){return ['ready','running'].includes(g.phase)?g.towers.find(t=>t.id===g.undoPlacementId)||null:null}
-export function undoPlacement(g){const t=undoableTower(g);if(!t)return null;g.money+=t.spent;g.towers.splice(g.towers.indexOf(t),1);g.effects=g.effects.filter(e=>e.towerId!==t.id);g.undoPlacementId=null;return t}
-export function upgrade(g,t){if(!t||!g.towers.includes(t)||t.level>=MAX_LEVEL||g.money<upgradeCost(t)||!['ready','running'].includes(g.phase))return false;const cost=upgradeCost(t);g.money-=cost;t.spent+=cost;t.level++;if(g.undoPlacementId===t.id)g.undoPlacementId=null;return true}
-export function sell(g,t){if(!g.towers.includes(t)||!['ready','running'].includes(g.phase))return false;g.money+=sellValue(t);g.towers.splice(g.towers.indexOf(t),1);g.effects=g.effects.filter(e=>e.towerId!==t.id);if(g.undoPlacementId===t.id)g.undoPlacementId=null;return true}
-export function startWave(g){if(g.phase!=='ready'||g.wave>=MAX_WAVE)return false;g.wave++;g.phase='running';g.queue=waveInfo(g.wave,g.level).flatMap(({type,count,gap})=>Array.from({length:count},()=>({type,gap})));g.spawnClock=.15;g.lastBonus=0;return true}
-function spawn(g,type){const b=ENEMIES[type];const hp=enemyHealth(type,g.wave,g.level);const p=pointAt(0,g.map);g.enemies.push({id:g.nextId++,type,hp,maxHp:hp,progress:0,x:p.x,y:p.y,slow:0,slowTime:0,armor:b.armor,speed:b.speed*(1+Math.min(g.wave-1,14)*.022),reward:b.reward+Math.floor((g.wave-1)/4),radius:.32})}
+export function undoPlacement(g){const t=undoableTower(g);if(!t)return null;g.money+=t.spent;g.towers.splice(g.towers.indexOf(t),1);if(t.type==='frost')g.frostBands=null;g.effects=g.effects.filter(e=>e.towerId!==t.id);g.undoPlacementId=null;return t}
+export function upgrade(g,t){if(!t||!g.towers.includes(t)||t.level>=MAX_LEVEL||g.money<upgradeCost(t)||!['ready','running'].includes(g.phase))return false;const cost=upgradeCost(t);g.money-=cost;t.spent+=cost;t.level++;if(t.type==='frost')g.frostBands=null;if(g.undoPlacementId===t.id)g.undoPlacementId=null;return true}
+export function sell(g,t){if(!g.towers.includes(t)||!['ready','running'].includes(g.phase))return false;g.money+=sellValue(t);g.towers.splice(g.towers.indexOf(t),1);if(t.type==='frost')g.frostBands=null;g.effects=g.effects.filter(e=>e.towerId!==t.id);if(g.undoPlacementId===t.id)g.undoPlacementId=null;return true}
+export function startWave(g){if(g.phase!=='ready'||g.wave>=MAX_WAVE)return false;g.wave++;g.phase='running';g.queue=waveInfo(g.wave,g.level).flatMap(({type,count,gap})=>Array.from({length:count},()=>({type,gap})));g.spawnClock=.15;g.lastBonus=0;g.wavePotentialDistance=0;for(const t of g.towers){t.waveDamage=0;t.waveSlowDistance=0}return true}
+function spawn(g,type){const b=ENEMIES[type];const hp=enemyHealth(type,g.wave,g.level);const p=pointAt(0,g.map);g.enemies.push({id:g.nextId++,type,hp,maxHp:hp,progress:0,x:p.x,y:p.y,slow:0,armor:b.armor,speed:b.speed*(1+Math.min(g.wave-1,14)*.022),reward:b.reward+Math.floor((g.wave-1)/4),radius:.32})}
 const dist=(x,y,e)=>Math.hypot(e.x-x,e.y-y);
-function strike(g,t,e,damage,ignoreArmor=false){if(e.hp<=0)return;const amount=Math.max(1,Math.round(damage*(ignoreArmor?1:1-e.armor)));t.damageDone+=Math.min(e.hp,amount);e.hp-=amount;if(e.hp<=0){g.money+=e.reward;g.kills++;t.kills++}}
+function strike(g,t,e,damage,ignoreArmor=false){if(e.hp<=0)return;const amount=Math.max(1,Math.round(damage*(ignoreArmor?1:1-e.armor)));const dealt=Math.min(e.hp,amount);t.damageDone+=dealt;t.waveDamage+=dealt;e.hp-=amount;if(e.hp<=0){g.money+=e.reward;g.kills++;t.kills++}}
 function visual(g,t,s,kind,data){const duration=kind==='blast'?Math.max(1.1,s.interval*.86):Math.min(1.7,Math.max(.45,s.interval*.86));g.effects.push({kind,towerId:t.id,...data,ttl:duration,max:duration})}
 function fire(g,t,s,targets){if(g.undoPlacementId===t.id)g.undoPlacementId=null;g.effects=g.effects.filter(e=>e.towerId!==t.id);const x=t.x+.5,y=t.y+.5,shot=(e,ignore=false)=>{strike(g,t,e,s.damage,ignore);visual(g,t,s,'shot',{x,y,x2:e.x,y2:e.y,color:s.color})};
  switch(t.type){
  case 'volley':targets.forEach(e=>shot(e));break;
  case 'cannon':shot(targets.reduce((a,b)=>a.progress>=b.progress?a:b));break;
- case 'frost':targets.forEach(e=>{e.slow=Math.max(e.slow,s.slow);e.slowTime=1.25;strike(g,t,e,s.damage)});break;
  case 'mortar':{let best=targets[0],count=-1;for(const e of targets){const n=g.enemies.filter(z=>z.hp>0&&dist(e.x,e.y,z)<=s.blast).length;if(n>count||(n===count&&e.progress>best.progress)){best=e;count=n}}g.enemies.filter(e=>dist(best.x,best.y,e)<=s.blast).forEach(e=>strike(g,t,e,s.damage));visual(g,t,s,'shot',{x,y,x2:best.x,y2:best.y,color:s.color});visual(g,t,s,'blast',{x:best.x,y:best.y,range:s.blast,color:s.color});break;}
  case 'rapid':shot(targets.reduce((a,b)=>dist(x,y,a)<=dist(x,y,b)?a:b));break;
  case 'piercer':shot(targets.reduce((a,b)=>a.hp>=b.hp?a:b),true);break;
  }
 }
+// Intersect each static frost circle with the route, then partition the path into
+// bands of constant slowdown. Geometry is cached until a frost tower changes.
+function frostIntervals(map,t){
+ const {range,slow}=stats(t.type,t.level),x=t.x+.5,y=t.y+.5,intervals=[];
+ for(const seg of map.segments){
+   const ux=(seg.b[0]-seg.a[0])/seg.len,uy=(seg.b[1]-seg.a[1])/seg.len;
+   const dx=x-seg.a[0],dy=y-seg.a[1],projection=dx*ux+dy*uy;
+   const perpendicular2=Math.max(0,dx*dx+dy*dy-projection*projection);
+   if(perpendicular2>=range*range)continue;
+   const half=Math.sqrt(range*range-perpendicular2),start=seg.start+Math.max(0,projection-half),end=seg.start+Math.min(seg.len,projection+half);
+   if(end-start>1e-9)intervals.push({start,end,slow,tower:t});
+ }
+ return intervals;
+}
+function frostBands(g){
+ if(g.frostBands)return g.frostBands;
+ const intervals=g.towers.filter(t=>t.type==='frost').flatMap(t=>frostIntervals(g.map,t));
+ const edges=[0,...intervals.flatMap(i=>[i.start,i.end]),g.map.length].sort((a,b)=>a-b).filter((p,i,a)=>i===0||p-a[i-1]>1e-9);
+ const bands=[];
+ for(let i=1;i<edges.length;i++){
+   const start=edges[i-1],end=edges[i],mid=(start+end)/2;
+   const inside=intervals.filter(p=>p.start<=mid&&mid<p.end);
+   const slow=inside.reduce((max,p)=>Math.max(max,p.slow),0);
+   // Ties share credit rather than counting the same prevented movement twice.
+   const towers=[...new Set(inside.filter(p=>p.slow===slow).map(p=>p.tower))];
+   bands.push({start,end,slow,towers});
+ }
+ return g.frostBands=bands;
+}
+function bandAt(bands,p){return bands.find(b=>p<b.end-1e-9)}
+function moveEnemy(g,e,dt,bands){
+ const eps=1e-9;
+ // Consume the exact time to each boundary. No interval cooldown or lingering
+ // status: even within a simulation tick, entering/exiting changes speed.
+ let remaining=dt;
+ while(remaining>eps&&e.progress<g.map.length-eps&&e.speed>0){
+   const b=bandAt(bands,e.progress);if(!b)break;
+   const velocity=e.speed*(1-b.slow),step=Math.min(remaining,(b.end-e.progress)/velocity);
+   g.wavePotentialDistance+=e.speed*step;
+   if(b.slow>0){
+     const share=e.speed*step*b.slow/b.towers.length;
+     for(const t of b.towers){t.waveSlowDistance+=share;if(g.undoPlacementId===t.id)g.undoPlacementId=null}
+   }
+   e.progress=Math.min(b.end,e.progress+velocity*step);remaining-=step;
+ }
+ if(e.progress>=g.map.length-eps)e.progress=g.map.length;
+ Object.assign(e,pointAt(e.progress,g.map));e.slow=bandAt(bands,e.progress)?.slow||0;
+}
+function finishWave(g){
+ for(const t of g.towers)t.lastWave={wave:g.wave,damage:t.waveDamage,slowPercent:g.wavePotentialDistance>0?100*t.waveSlowDistance/g.wavePotentialDistance:0};
+ g.lastBonus=30+g.wave*5;g.money+=g.lastBonus;g.phase=g.wave===MAX_WAVE?'won':'ready';
+}
 export function tick(g,dt){g.effects.forEach(f=>f.ttl-=dt);g.effects=g.effects.filter(f=>f.ttl>0);if(g.phase!=='running')return;g.time+=dt;g.spawnClock-=dt;while(g.queue.length&&g.spawnClock<=0){const next=g.queue.shift();spawn(g,next.type);g.spawnClock+=next.gap}
- for(const e of g.enemies){if(e.slowTime>0)e.slowTime-=dt;else e.slow=0;e.progress+=e.speed*(1-e.slow)*dt;Object.assign(e,pointAt(e.progress,g.map))}
+ const bands=frostBands(g);for(const e of g.enemies)moveEnemy(g,e,dt,bands);
  for(const e of g.enemies)if(e.progress>=g.map.length){g.lives=Math.max(0,g.lives-1);g.leaks++;e.escaped=true}
  g.enemies=g.enemies.filter(e=>!e.escaped);if(!g.lives){g.phase='lost';return}
- for(const t of g.towers){const s=stats(t.type,t.level);t.cooldown=Math.max(0,t.cooldown-dt);if(t.cooldown>1e-8)continue;const targets=g.enemies.filter(e=>e.hp>0&&dist(t.x+.5,t.y+.5,e)<=s.range);if(targets.length){fire(g,t,s,targets);t.cooldown=s.interval}}
+ for(const t of g.towers){if(t.type==='frost')continue;const s=stats(t.type,t.level);t.cooldown=Math.max(0,t.cooldown-dt);if(t.cooldown>1e-8)continue;const targets=g.enemies.filter(e=>e.hp>0&&dist(t.x+.5,t.y+.5,e)<=s.range);if(targets.length){fire(g,t,s,targets);t.cooldown=s.interval}}
  g.enemies=g.enemies.filter(e=>e.hp>0);
- if(!g.queue.length&&!g.enemies.length){g.lastBonus=30+g.wave*5;g.money+=g.lastBonus;g.phase=g.wave===MAX_WAVE?'won':'ready'}
+ if(!g.queue.length&&!g.enemies.length)finishWave(g)
 }
 export function enemyHealth(type,wave,level=1){return Math.round(ENEMIES[type].hp*MAPS[level-1].healthScale*Math.pow(1.50,Math.min(4,wave-1))*Math.pow(1.13,Math.max(0,wave-5)))}

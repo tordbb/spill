@@ -16,8 +16,11 @@
 <section aria-label="Battlefield" class="board-wrap" id="boardWrap">
   <canvas id="board" width="540" height="720" aria-label="Battlefield. Select a tower, then tap an empty tile to build. Tap existing tower to upgrade or sell." tabindex="0"></canvas>
   <div class="tower-actions hidden" id="towerActions" role="group" aria-label="Selected tower actions">
+    <div id="towerPerformance" class="tower-performance hidden"><span id="performanceWave"></span><strong id="performanceValue"></strong></div>
+    <div class="tower-action-row">
     <button type="button" id="upgradeAction" data-act="upgrade" aria-label="Upgrade tower"><span aria-hidden="true">⬆️</span><strong id="upgradePrice"></strong></button>
     <button type="button" id="sellAction" data-act="sell" aria-label="Sell tower"><span aria-hidden="true">🗑️</span><strong id="sellPrice"></strong></button>
+    </div>
   </div>
   <div id="toast" class="toast hidden" role="status"></div>
   <div id="end" class="end hidden"><div class="end-card"><span class="section-label" id="endTag">GAME OVER</span><h2 id="endTitle"></h2><p id="endText"></p><div class="end-actions"><button id="playAgain" class="primary">Play again</button><button id="pickMap" class="quiet">🗺️ Maps</button></div></div></div>
@@ -31,9 +34,9 @@
 <span class="sr-only" id="message" role="status"></span>
 </main>
 <dialog id="helpModal"><div class="modal"><div class="panel-head"><h2>How to play</h2><button id="closeHelp" class="quiet" aria-label="Close help">✕</button></div>
-<p>Choose a tower, then tap an open square. Tap a placed tower to see its range and upgrade or sell it. ↶ refunds the most recent placement, before that tower fires or is upgraded. Start each wave with ▶; survive 10 waves on each map to unlock the next. Each map starts with 10 lives and a fresh budget. Dark water tiles cannot be built on.</p>
+<p>Choose a tower, then tap an open square. Tap a placed tower to see its range, upgrade or sell it, and view its last completed wave performance. ↶ refunds the most recent placement, before that tower affects an enemy or is upgraded. Start each wave with ▶; survive 10 waves on each map to unlock the next. Each map starts with 10 lives and a fresh budget. Dark water tiles cannot be built on.</p>
 <div id="towerGuide" class="tower-guide"></div>
-<p class="muted">Tap 🌊 to preview enemies. Towers can be upgraded to level 5, and selling returns 70% of their investment. Enemy size shrinks with damage. Frost’s cyan range remains visible.</p>
+<p class="muted">Tap 🌊 to preview enemies. Towers can be upgraded to level 5, and selling returns 70% of their investment. Enemy size shrinks with damage. Frost’s cyan zone slows enemies immediately within its range. Overlapping zones use the strongest slowdown. Last-wave 💥 records actual HP removed after armor and overkill; ❄️ records the share of all unrestricted enemy movement prevented by that frost tower.</p>
 <button class="primary" id="gotIt">Got it</button></div></dialog>
 <dialog id="waveModal"><div class="modal"><div class="panel-head"><h2 id="incomingTitle">Next wave</h2><button class="quiet" id="closeWave" aria-label="Close wave information">✕</button></div><div id="incoming"></div><p id="waveNote" class="muted"></p><p class="muted" id="waveSummary"></p></div></dialog>
 <dialog id="mapModal"><div class="modal"><div class="panel-head"><h2>Choose map</h2><button id="closeMap" class="quiet" aria-label="Close map selection">✕</button></div><div id="mapList" class="map-list"></div><p class="muted">Clear ten waves to unlock the next map.</p></div></dialog>

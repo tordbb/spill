@@ -45,7 +45,31 @@ $('towerActions').addEventListener('click',e=>{const b=e.target.closest('button[
 function resizeCanvas(){const r=canvas.getBoundingClientRect();const dpr=Math.min(3,window.devicePixelRatio||1);const w=Math.max(COLS,Math.round(r.width*dpr)),h=Math.max(ROWS,Math.round(r.height*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}positionActions()}
 function positionActions(){if(!selected||$('towerActions').classList.contains('hidden'))return;const actions=$('towerActions'),wrap=$('boardWrap'),w=canvas.clientWidth,h=canvas.clientHeight,tileW=w/COLS,tileH=h/ROWS,pw=actions.offsetWidth,ph=actions.offsetHeight,cx=(selected.x+.5)*tileW,cy=(selected.y+.5)*tileH;const x=Math.max(4,Math.min(w-pw-4,cx-pw/2));let y=cy-tileH*.5-ph-5;if(y<4)y=cy+tileH*.5+5;y=Math.max(4,Math.min(h-ph-4,y));actions.style.left=x+'px';actions.style.top=y+'px'}
 if(typeof ResizeObserver!=='undefined')new ResizeObserver(resizeCanvas).observe($('boardWrap'));window.addEventListener('resize',resizeCanvas);
-function updateActions(){const t=selected&&game.towers.includes(selected)&&['ready','running'].includes(game.phase)?selected:null;const actions=$('towerActions');if(!t){actions.classList.add('hidden');actionsSignature='';return}const max=t.level>=MAX_LEVEL,cost=upgradeCost(t),value=sellValue(t),sig=[t.id,t.level,game.money>=cost].join(':');if(sig!==actionsSignature){actionsSignature=sig;const u=$('upgradeAction'),s=$('sellAction'),st=stats(t.type,t.level),nx=max?null:stats(t.type,t.level+1);$('upgradePrice').textContent=max?'✓':cost;$('sellPrice').textContent='+'+value;u.disabled=max||game.money<cost;u.setAttribute('aria-label',max?'Maximum level reached':'Upgrade '+TYPES[t.type].name+' to level '+(t.level+1)+' for '+cost+' credits');u.title=max?'Maximum level reached':'Upgrade · damage '+st.damage+' → '+nx.damage+' · range '+fmt(st.range)+' → '+fmt(nx.range);s.title='Sell for '+value+' credits';s.setAttribute('aria-label','Sell '+TYPES[t.type].name+' for '+value+' credits')}actions.classList.remove('hidden');positionActions()}
+function updateActions(){
+ const t=selected&&game.towers.includes(selected)&&['ready','running'].includes(game.phase)?selected:null;
+ const actions=$('towerActions');
+ if(!t){actions.classList.add('hidden');actionsSignature='';return}
+ const max=t.level>=MAX_LEVEL,cost=upgradeCost(t),value=sellValue(t),result=t.lastWave;
+ const sig=[t.id,t.level,game.money>=cost,result?.wave,result?.damage,result?.slowPercent].join(':');
+ if(sig!==actionsSignature){
+   actionsSignature=sig;
+   const u=$('upgradeAction'),s=$('sellAction'),st=stats(t.type,t.level),nx=max?null:stats(t.type,t.level+1),frost=t.type==='frost';
+   $('upgradePrice').textContent=max?'✓':cost;$('sellPrice').textContent='+'+value;
+   u.disabled=max||game.money<cost;
+   u.setAttribute('aria-label',max?'Maximum level reached':'Upgrade '+TYPES[t.type].name+' to level '+(t.level+1)+' for '+cost+' credits');
+   u.title=max?'Maximum level reached':'Upgrade · '+(frost?'slow '+Math.round(st.slow*100)+'% → '+Math.round(nx.slow*100)+'%':'damage '+st.damage+' → '+nx.damage)+' · range '+fmt(st.range)+' → '+fmt(nx.range);
+   s.title='Sell for '+value+' credits';s.setAttribute('aria-label','Sell '+TYPES[t.type].name+' for '+value+' credits');
+   const panel=$('towerPerformance');panel.classList.toggle('hidden',!result);panel.classList.toggle('is-frost',frost);
+   if(result){
+     const number=frost?result.slowPercent.toFixed(1).replace(/\.0$/,''):result.damage.toLocaleString('en-US');
+     $('performanceWave').textContent='🌊 '+result.wave;
+     $('performanceValue').textContent=frost?'❄️ −'+number+'%':'💥 '+number;
+     const description='Wave '+result.wave+': '+(frost?number+'% of all unrestricted enemy movement prevented by this frost tower':number+' actual damage points dealt');
+     panel.title=description;panel.setAttribute('aria-label',description);
+   }else{panel.removeAttribute('aria-label');panel.removeAttribute('title')}
+ }
+ actions.classList.remove('hidden');positionActions();
+}
 function setMetric(id,icon,value,label){const e=$(id);if(e.dataset.value!==String(value)){e.dataset.value=String(value);e.innerHTML='<span aria-hidden="true">'+icon+'</span><strong>'+value+'</strong>'}if(e.getAttribute('aria-label')!==label){e.setAttribute('aria-label',label);e.title=label}}
 function updateWaveInfo(){if(!$('waveModal').open)return;const next=game.phase==='running'?game.wave:Math.min(game.wave+1,MAX_WAVE);const sig=[game.level,game.phase,game.wave,game.kills,game.leaks,game.enemies.length,game.queue.length].join(':');if(sig===waveSignature)return;waveSignature=sig;$('incomingTitle').textContent=(game.phase==='running'?'Current wave ':'Next wave ')+next+' / '+MAX_WAVE;$('incoming').innerHTML=waveInfo(next,game.level).map(({type,count})=>{const e=ENEMIES[type],remaining=game.phase==='running'?game.queue.filter(q=>q.type===type).length+game.enemies.filter(q=>q.type===type).length:count;return '<div class="enemy-line"><b class="enemy-icon" style="color:'+e.color+'">'+e.symbol+'</b><strong>'+e.name+'</strong><span class="enemy-meta">'+remaining+(game.phase==='running'?' / '+count:'')+' units · '+enemyHealth(type,next,game.level)+' HP'+(e.armor?' · '+Math.round(e.armor*100)+'% armor':'')+'</span></div>'}).join('');$('waveNote').textContent=game.phase==='running'?game.queue.length+' incoming · '+game.enemies.length+' on field':game.lastBonus?'Last wave cleared · +'+game.lastBonus+' credits':'Wave clear bonus: '+(30+next*5)+' credits';$('waveSummary').textContent=game.kills+' defeated · '+game.leaks+' escaped'}
 function refresh(){dirty=false;
