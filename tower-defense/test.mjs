@@ -62,6 +62,56 @@ function setWave(g){assert(startWave(g));g.queue=[];g.spawnClock=99}
  assert.equal(a.lastWave.wave,2);assert.equal(a.lastWave.damage,5);
  assert.equal(fresh.lastWave.wave,2);
 }
+// Single-shot towers prioritize route progress, not distance or remaining HP.
+for(const type of ['cannon','rapid','piercer']){
+ const g=newGame();g.money=1000;
+ const t=build(g,type,4,0);setWave(g);
+ const closest=enemyAt(g,5.1,0,1000),lead=enemyAt(g,6.4,0,100,.48),outside=enemyAt(g,15,0,100);
+ g.enemies=[closest,outside,lead];tick(g,1/60);
+ assert.equal(closest.hp,1000,type+' must not target the closest/strongest');
+ assert.equal(outside.hp,100,type+' must respect range even for a further-progressed unit');
+ const damage=Math.round(stats(type).damage*(type==='piercer'?1:.52));
+ assert.equal(lead.hp,100-damage,type+' must target the leader in range');
+ const shot=g.effects.find(e=>e.towerId===t.id);near(shot.x2,lead.x);near(shot.y2,lead.y);
+}
+// Mortar aims behind the leader instead of selecting the densest trailing group.
+{
+ const g=newGame();const t=build(g,'mortar',4,0);setWave(g);
+ const radius=stats('mortar').blast,lead=enemyAt(g,7.5,0,200),
+   behind=enemyAt(g,7.5-1.8*radius,0,200);
+ const cluster=[1.8,2,2.1,2.2].map(p=>enemyAt(g,p,0,200));
+ g.enemies=[...cluster,behind,lead];tick(g,1/60);
+ const impact=g.effects.find(e=>e.kind==='blast');
+ near(impact.x,pointAt(lead.progress-.9*radius,g.map).x);near(impact.y,lead.y);
+ near(Math.hypot(impact.x-lead.x,impact.y-lead.y),.9*radius);
+ assert.equal(lead.hp,115);assert.equal(behind.hp,115);
+ assert(cluster.every(e=>e.hp===200));assert.equal(t.waveDamage,170);
+}
+{
+ // Bend immediately behind the leader: retreat along path, not a fixed screen direction.
+ const g=newGame();const t=build(g,'mortar',6,2);setWave(g);
+ const lead=enemyAt(g,8.5,0,200),radius=stats('mortar').blast;
+ const follower=enemyAt(g,8.5-1.3*radius,0,200);g.enemies=[lead,follower];tick(g,1/60);
+ const impact=g.effects.find(e=>e.kind==='blast'),expected=pointAt(lead.progress-.9*radius,g.map);
+ near(impact.x,expected.x);near(impact.y,expected.y);
+ assert.equal(lead.hp,115);assert.equal(follower.hp,115);
+}
+{
+ // A retreat point outside the mortar's range is clamped to the edge, but the leader is hit.
+ const g=newGame();const t=build(g,'mortar',6,0);setWave(g);
+ const minX=6.5-Math.sqrt(stats('mortar').range**2-1);
+ const lead=enemyAt(g,minX+.6+.2,0,200);g.enemies=[lead];tick(g,1/60);
+ const impact=g.effects.find(e=>e.kind==='blast');
+ near(impact.x,minX);near(impact.y,lead.y);
+ assert.equal(lead.hp,115);
+}
+{
+ // Very early on the route, don't aim before the entry; use the upgraded blast radius normally.
+ const g=newGame();g.money=1000;const t=build(g,'mortar',1,0);assert(upgrade(g,t));setWave(g);
+ const e=enemyAt(g,.1,0,200);g.enemies=[e];tick(g,1/60);
+ const impact=g.effects.find(e=>e.kind==='blast');near(impact.x,g.map.entry[0]);near(impact.y,g.map.entry[1]);
+ near(impact.range,stats('mortar',2).blast);assert.equal(e.hp,200-stats('mortar',2).damage);
+}
 assert.equal(enemyHealth('normal',5),223);assert(enemyHealth('armor',5)>500);assert(enemyHealth('normal',15)>enemyHealth('normal',5));
 g=newGame();startWave(g);for(let i=0; i<6000&&g.phase==='running';i++)tick(g,1/60);assert.equal(g.phase,'lost');assert.equal(g.lives,0);assert.equal(g.leaks,10);
 // Prove that every distinct route (including maps with missing tiles) is winnable.
@@ -76,7 +126,8 @@ function simulate(level,onlyCannons=false){
  function coverage(type,x,y){return pts.filter(e=>Math.hypot(e.x-x-.5,e.y-y-.5)<=TYPES[type].range).length}
  function place(type){let best=-1,cell=null;for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)if(canBuild(g,type,x,y)){let score=coverage(type,x,y);if(g.towers.some(t=>t.type===type&&Math.hypot(x-t.x,y-t.y)<2))score*=.6;if(score>best){cell=[x,y];best=score}}return cell?build(g,type,...cell):null}
  for(const type of onlyCannons?['cannon','cannon','cannon']:['volley','cannon','frost'])assert(place(type));
- const order=['mortar','piercer','rapid','volley','frost','cannon'];
+ // Earlier frost/volley coverage supports the new leading-target rules on tight maps.
+ const order=['mortar','frost','volley','piercer','rapid','cannon'];
  for(let w=1;w<=(onlyCannons?5:MAX_WAVE);w++){
    if(w>1){while(g.towers.length<Math.min(3+w,14)){const type=onlyCannons?'cannon':order[(g.towers.length-3)%order.length];if(!place(type))break}for(const t of [...g.towers].sort((a,b)=>a.level-b.level))if(t.level<MAX_LEVEL&&g.money>upgradeCost(t)+35)upgrade(g,t)}
    assert(startWave(g));let n=0;while(g.phase==='running'&&n++<24000)tick(g,1/60);
@@ -86,4 +137,4 @@ function simulate(level,onlyCannons=false){
 }
 for(let level=1;level<=MAPS.length;level++){const g=simulate(level);console.log('Map',level,g.map.name,g.phase,'wave',g.wave,'lives',g.lives);assert.equal(g.phase,'won');assert.equal(g.wave,10);assert.equal(startWave(g),false)}
 assert(simulate(1,true).lives<=7,'Wave five should punish one-dimensional spending');
-console.log('PASS: placement, undo, shot replacement, exact frost boundaries, non-stacking, last-wave damage/slowdown, all five maps and ten-wave victory.');
+console.log('PASS: leading-target selection, offset mortar impacts, placement, undo, shot replacement, exact frost boundaries, non-stacking, last-wave damage/slowdown, all five maps and ten-wave victory.');
