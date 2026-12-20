@@ -29,3 +29,11 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #52636c;border
  .hud .hud-icon{min-width:23px;font-size:15px;padding-inline:2px}
  .hud .home-link{min-width:26px}
 }
+
+/* The previous-wave result sits above the existing upgrade and sell controls. */
+.tower-actions{flex-direction:column;align-items:stretch}
+.tower-action-row{display:flex;align-items:center;gap:4px}
+.tower-action-row button{flex:1;justify-content:center}
+.tower-performance{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 5px 5px;border-bottom:1px solid #40565b;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tower-performance strong{font-size:15px;color:var(--gold);white-space:nowrap}
+.tower-performance.is-frost strong{color:#83ffff}
