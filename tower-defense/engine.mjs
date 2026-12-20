@@ -19,9 +19,9 @@ export const TYPES={
  volley:{name:'Volley',symbol:'⚡',color:'#f4c95d',cost:75,range:2.35,damage:9,interval:1,target:'All',desc:'Weak shot at every enemy in range, once per second.'},
  cannon:{name:'Cannon',symbol:'🪨',color:'#78b7ff',cost:70,range:2.65,damage:33,interval:1,target:'First',desc:'Medium shot at the enemy closest to the goal, once per second.'},
  frost:{name:'Frost',symbol:'❄️',color:'#66e2e0',cost:85,range:2.0,damage:0,interval:0,slow:.47,target:'Zone',desc:'Continuously slows enemies inside its cyan zone by 47% at level 1. No damage; only the strongest frost applies.'},
- mortar:{name:'Mortar',symbol:'💣',color:'#fa9064',cost:130,range:4.6,damage:85,interval:3.5,blast:.95,target:'Cluster',desc:'Long-range heavy shell strikes a small area near a group of enemies.'},
- rapid:{name:'Rapid',symbol:'🔥',color:'#a6db81',cost:100,range:1.9,damage:14,interval:.25,target:'Closest',desc:'Four shots per second at the nearest enemy. Strong against fast units.'},
- piercer:{name:'Piercer',symbol:'☄️',color:'#c6a0fc',cost:115,range:3.4,damage:63,interval:1.65,target:'Strongest',desc:'High-powered shot at the strongest enemy. Ignores armor.'}
+ mortar:{name:'Mortar',symbol:'💣',color:'#fa9064',cost:130,range:4.6,damage:85,interval:3.5,blast:.95,target:'Behind first',desc:'Long-range shell lands just behind the leading enemy in range to hit it and following enemies.'},
+ rapid:{name:'Rapid',symbol:'🔥',color:'#a6db81',cost:100,range:1.9,damage:14,interval:.25,target:'First',desc:'Four shots per second at the enemy furthest along the route in range.'},
+ piercer:{name:'Piercer',symbol:'☄️',color:'#c6a0fc',cost:115,range:3.4,damage:63,interval:1.65,target:'First',desc:'High-powered shot at the enemy furthest along the route in range. Ignores armor.'}
 };
 export const ENEMIES={
  normal:{name:'Regular',symbol:'●',color:'#f0d5a0',speed:1.35,hp:44,reward:7,armor:0},
@@ -51,34 +51,51 @@ export function sell(g,t){if(!g.towers.includes(t)||!['ready','running'].include
 export function startWave(g){if(g.phase!=='ready'||g.wave>=MAX_WAVE)return false;g.wave++;g.phase='running';g.queue=waveInfo(g.wave,g.level).flatMap(({type,count,gap})=>Array.from({length:count},()=>({type,gap})));g.spawnClock=.15;g.lastBonus=0;g.wavePotentialDistance=0;for(const t of g.towers){t.waveDamage=0;t.waveSlowDistance=0}return true}
 function spawn(g,type){const b=ENEMIES[type];const hp=enemyHealth(type,g.wave,g.level);const p=pointAt(0,g.map);g.enemies.push({id:g.nextId++,type,hp,maxHp:hp,progress:0,x:p.x,y:p.y,slow:0,armor:b.armor,speed:b.speed*(1+Math.min(g.wave-1,14)*.022),reward:b.reward+Math.floor((g.wave-1)/4),radius:.32})}
 const dist=(x,y,e)=>Math.hypot(e.x-x,e.y-y);
+const first=targets=>targets.reduce((a,b)=>a.progress>=b.progress?a:b);
+// Aim 90% of a blast radius back along the route, not towards the tower.
+// Clamp to the route's start or the closest legal impact point within firing range.
+function mortarAim(map,t,s,lead){
+ const preferred=Math.max(0,lead.progress-.9*s.blast),x=t.x+.5,y=t.y+.5;
+ const aim=pointAt(preferred,map);
+ if(dist(x,y,aim)<=s.range)return aim;
+ for(const {start,end} of pathCircleIntervals(map,x,y,s.range)){
+   const p=Math.max(start,preferred);
+   if(p<=end&&p<=lead.progress)return pointAt(p,map);
+ }
+ return pointAt(lead.progress,map);
+}
 function strike(g,t,e,damage,ignoreArmor=false){if(e.hp<=0)return;const amount=Math.max(1,Math.round(damage*(ignoreArmor?1:1-e.armor)));const dealt=Math.min(e.hp,amount);t.damageDone+=dealt;t.waveDamage+=dealt;e.hp-=amount;if(e.hp<=0){g.money+=e.reward;g.kills++;t.kills++}}
 function visual(g,t,s,kind,data){const duration=kind==='blast'?Math.max(1.1,s.interval*.86):Math.min(1.7,Math.max(.45,s.interval*.86));g.effects.push({kind,towerId:t.id,...data,ttl:duration,max:duration})}
 function fire(g,t,s,targets){if(g.undoPlacementId===t.id)g.undoPlacementId=null;g.effects=g.effects.filter(e=>e.towerId!==t.id);const x=t.x+.5,y=t.y+.5,shot=(e,ignore=false)=>{strike(g,t,e,s.damage,ignore);visual(g,t,s,'shot',{x,y,x2:e.x,y2:e.y,color:s.color})};
  switch(t.type){
  case 'volley':targets.forEach(e=>shot(e));break;
- case 'cannon':shot(targets.reduce((a,b)=>a.progress>=b.progress?a:b));break;
- case 'mortar':{let best=targets[0],count=-1;for(const e of targets){const n=g.enemies.filter(z=>z.hp>0&&dist(e.x,e.y,z)<=s.blast).length;if(n>count||(n===count&&e.progress>best.progress)){best=e;count=n}}g.enemies.filter(e=>dist(best.x,best.y,e)<=s.blast).forEach(e=>strike(g,t,e,s.damage));visual(g,t,s,'shot',{x,y,x2:best.x,y2:best.y,color:s.color});visual(g,t,s,'blast',{x:best.x,y:best.y,range:s.blast,color:s.color});break;}
- case 'rapid':shot(targets.reduce((a,b)=>dist(x,y,a)<=dist(x,y,b)?a:b));break;
- case 'piercer':shot(targets.reduce((a,b)=>a.hp>=b.hp?a:b),true);break;
+ case 'cannon':case 'rapid':shot(first(targets));break;
+ case 'mortar':{
+   const aim=mortarAim(g.map,t,s,first(targets));
+   g.enemies.filter(e=>e.hp>0&&dist(aim.x,aim.y,e)<=s.blast+1e-9).forEach(e=>strike(g,t,e,s.damage));
+   visual(g,t,s,'shot',{x,y,x2:aim.x,y2:aim.y,color:s.color});
+   visual(g,t,s,'blast',{x:aim.x,y:aim.y,range:s.blast,color:s.color});break;
+ }
+ case 'piercer':shot(first(targets),true);break;
  }
 }
 // Intersect each static frost circle with the route, then partition the path into
 // bands of constant slowdown. Geometry is cached until a frost tower changes.
-function frostIntervals(map,t){
- const {range,slow}=stats(t.type,t.level),x=t.x+.5,y=t.y+.5,intervals=[];
+function pathCircleIntervals(map,x,y,range){
+ const intervals=[];
  for(const seg of map.segments){
    const ux=(seg.b[0]-seg.a[0])/seg.len,uy=(seg.b[1]-seg.a[1])/seg.len;
    const dx=x-seg.a[0],dy=y-seg.a[1],projection=dx*ux+dy*uy;
    const perpendicular2=Math.max(0,dx*dx+dy*dy-projection*projection);
    if(perpendicular2>=range*range)continue;
    const half=Math.sqrt(range*range-perpendicular2),start=seg.start+Math.max(0,projection-half),end=seg.start+Math.min(seg.len,projection+half);
-   if(end-start>1e-9)intervals.push({start,end,slow,tower:t});
+   if(end-start>1e-9)intervals.push({start,end});
  }
  return intervals;
 }
 function frostBands(g){
  if(g.frostBands)return g.frostBands;
- const intervals=g.towers.filter(t=>t.type==='frost').flatMap(t=>frostIntervals(g.map,t));
+ const intervals=g.towers.filter(t=>t.type==='frost').flatMap(t=>{const {range,slow}=stats(t.type,t.level);return pathCircleIntervals(g.map,t.x+.5,t.y+.5,range).map(i=>({...i,slow,tower:t}))});
  const edges=[0,...intervals.flatMap(i=>[i.start,i.end]),g.map.length].sort((a,b)=>a-b).filter((p,i,a)=>i===0||p-a[i-1]>1e-9);
  const bands=[];
  for(let i=1;i<edges.length;i++){
