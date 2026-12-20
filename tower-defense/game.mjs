@@ -50,21 +50,21 @@ function updateActions(){
  const actions=$('towerActions');
  if(!t){actions.classList.add('hidden');actionsSignature='';return}
  const max=t.level>=MAX_LEVEL,cost=upgradeCost(t),value=sellValue(t),result=t.lastWave;
- const sig=[t.id,t.level,game.money>=cost,result?.wave,result?.damage,result?.slowPercent].join(':');
+ const sig=[t.id,t.level,game.money>=cost,result?.wave,result?.damage].join(':');
  if(sig!==actionsSignature){
    actionsSignature=sig;
    const u=$('upgradeAction'),s=$('sellAction'),st=stats(t.type,t.level),nx=max?null:stats(t.type,t.level+1),frost=t.type==='frost';
    $('upgradePrice').textContent=max?'✓':cost;$('sellPrice').textContent='+'+value;
    u.disabled=max||game.money<cost;
    u.setAttribute('aria-label',max?'Maximum level reached':'Upgrade '+TYPES[t.type].name+' to level '+(t.level+1)+' for '+cost+' credits');
-   u.title=max?'Maximum level reached':'Upgrade · '+(frost?'slow '+Math.round(st.slow*100)+'% → '+Math.round(nx.slow*100)+'%':'damage '+st.damage+' → '+nx.damage)+' · range '+fmt(st.range)+' → '+fmt(nx.range);
+   u.title=max?'Maximum level reached':'Upgrade · '+(frost?'slow '+fmt(st.slow*100)+'% → '+fmt(nx.slow*100)+'%':'damage '+st.damage+' → '+nx.damage)+' · range '+fmt(st.range)+' → '+fmt(nx.range);
    s.title='Sell for '+value+' credits';s.setAttribute('aria-label','Sell '+TYPES[t.type].name+' for '+value+' credits');
-   const panel=$('towerPerformance');panel.classList.toggle('hidden',!result);panel.classList.toggle('is-frost',frost);
-   if(result){
-     const number=frost?result.slowPercent.toFixed(1).replace(/\.0$/,''):result.damage.toLocaleString('en-US');
-     $('performanceWave').textContent='🌊 '+result.wave;
+   const panel=$('towerPerformance');panel.classList.toggle('hidden',!frost&&!result);panel.classList.toggle('is-frost',frost);
+   if(frost||result){
+     const number=frost?fmt(st.slow*100):result.damage.toLocaleString('en-US');
+     $('performanceWave').textContent=frost?'Lv '+t.level:'🌊 '+result.wave;
      $('performanceValue').textContent=frost?'❄️ −'+number+'%':'💥 '+number;
-     const description='Wave '+result.wave+': '+(frost?number+'% of all unrestricted enemy movement prevented by this frost tower':number+' actual damage points dealt');
+     const description=frost?'Frost level '+t.level+': '+number+'% speed reduction within its zone':'Wave '+result.wave+': '+number+' actual damage points dealt';
      panel.title=description;panel.setAttribute('aria-label',description);
    }else{panel.removeAttribute('aria-label');panel.removeAttribute('title')}
  }
