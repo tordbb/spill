@@ -19,7 +19,7 @@ export const TYPES={
  volley:{name:'Volley',symbol:'⚡',color:'#f4c95d',cost:75,range:2.35,damage:9,interval:1,target:'All',desc:'Weak shot at every enemy in range, once per second.'},
  cannon:{name:'Cannon',symbol:'🪨',color:'#78b7ff',cost:70,range:2.65,damage:33,interval:1,target:'First',desc:'Medium shot at the enemy closest to the goal, once per second.'},
  frost:{name:'Frost',symbol:'❄️',color:'#66e2e0',cost:85,range:2.0,damage:0,interval:0,slow:.47,target:'Zone',desc:'Continuously slows enemies inside its cyan zone by 47% at level 1. No damage; only the strongest frost applies.'},
- mortar:{name:'Mortar',symbol:'💣',color:'#fa9064',cost:130,range:4.6,damage:85,interval:3.5,blast:.95,target:'Behind first',desc:'Long-range shell lands just behind the leading enemy in range to hit it and following enemies.'},
+ mortar:{name:'Mortar',symbol:'💣',color:'#fa9064',cost:130,range:4.6,damage:70,interval:3.5,blast:.95,target:'Behind first',desc:'Long-range shell lands just behind the leading enemy in range to hit it and following enemies.'},
  rapid:{name:'Rapid',symbol:'🔥',color:'#a6db81',cost:100,range:1.9,damage:14,interval:.25,target:'First',desc:'Four shots per second at the enemy furthest along the route in range.'},
  piercer:{name:'Piercer',symbol:'☄️',color:'#c6a0fc',cost:115,range:3.4,damage:63,interval:1.65,target:'First',desc:'High-powered shot at the enemy furthest along the route in range. Ignores armor.'}
 };
@@ -38,7 +38,7 @@ const wavePlan=[
 ];
 export function waveInfo(w,level=1){const plan=wavePlan[w-1]||[];return plan.map(([type,count,gap])=>({type,count,gap}))}
 export function pointAt(p,map=MAPS[0]){const {segments,entry}=map;if(p<=0)return{x:entry[0],y:entry[1]};const seg=segments.find(s=>p<=s.start+s.len)||segments.at(-1),t=Math.min(1,(p-seg.start)/seg.len);return{x:seg.a[0]+(seg.b[0]-seg.a[0])*t,y:seg.a[1]+(seg.b[1]-seg.a[1])*t}}
-export function stats(type,level=1){const b=TYPES[type],l=level-1;return{...b, range:b.range+l*.17,damage:Math.round(b.damage*Math.pow(1.45,l)),interval:b.interval*Math.pow(.94,l),slow:b.slow?Math.min(.77,b.slow+l*.075):0,blast:b.blast?b.blast+l*.12:0}}
+export function stats(type,level=1){const b=TYPES[type],l=level-1,mortar=type==='mortar';return{...b, range:b.range+l*.17,damage:Math.round(b.damage*Math.pow(mortar?1.30:1.45,l)),interval:b.interval*Math.pow(mortar ? .97 : .94,l),slow:b.slow?Math.min(.77,b.slow+l*.075):0,blast:b.blast?b.blast+l*(mortar ? .07 : .12):0}}
 export function upgradeCost(t){return Math.round(TYPES[t.type].cost*(.8+.48*t.level)/5)*5}
 export function sellValue(t){return Math.floor(t.spent*.7)}
 export function newGame(level=1){const map=MAPS[level-1];if(!map)throw new RangeError("Unknown map");return{level,map,money:map.startMoney,lives:10,wave:0,phase:'ready',towers:[],enemies:[],effects:[],queue:[],spawnClock:0,kills:0,leaks:0,time:0,nextId:1,lastBonus:0,undoPlacementId:null,wavePotentialDistance:0,frostBands:null}}
